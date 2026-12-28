@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/fystack/platform-sdk-go/internal/poller"
 )
@@ -81,13 +82,29 @@ func (c *Client) GetWalletAssets(ctx context.Context, walletID string) ([]Wallet
 	return result, err
 }
 
+// AddAssetToWallet adds an asset to a wallet. For assets that need an on-chain
+// opt-in, such as a Stellar trustline, Apex creates it in the background: poll
+// GetWalletAssets until AssetOptInStatus is active. Calling this again retries a
+// failed opt-in. The nested Asset details are not set in the result.
+func (c *Client) AddAssetToWallet(ctx context.Context, walletID, assetID string) (WalletAsset, error) {
+	if err := validateUUID(walletID, "wallet ID"); err != nil {
+		return WalletAsset{}, err
+	}
+	if err := validateUUID(assetID, "asset ID"); err != nil {
+		return WalletAsset{}, err
+	}
+	var result WalletAsset
+	err := c.do(ctx, http.MethodPut, "/wallets/"+url.PathEscape(walletID)+"/asset/"+url.PathEscape(assetID), nil, nil, &result)
+	return result, err
+}
+
 // GetDepositAddress returns a wallet deposit address for an address family.
 func (c *Client) GetDepositAddress(ctx context.Context, walletID string, addressType AddressType) (DepositAddressResponse, error) {
 	if err := validateUUID(walletID, "wallet ID"); err != nil {
 		return DepositAddressResponse{}, err
 	}
-	if addressType != AddressTypeEVM && addressType != AddressTypeBitcoin && addressType != AddressTypeSolana && addressType != AddressTypeTron {
-		return DepositAddressResponse{}, fmt.Errorf("invalid address type %q: must be evm, btc, sol, or tron", addressType)
+	if addressType != AddressTypeEVM && addressType != AddressTypeBitcoin && addressType != AddressTypeSolana && addressType != AddressTypeTron && addressType != AddressTypeStellar {
+		return DepositAddressResponse{}, fmt.Errorf("invalid address type %q: must be evm, btc, sol, tron, or stellar", addressType)
 	}
 	query := make(url.Values)
 	query.Set("address_type", string(addressType))
@@ -150,7 +167,9 @@ func (c *Client) RequestWithdrawalWithOptions(ctx context.Context, walletID stri
 		SkipBalanceCheck *bool        `json:"skip_balance_check,omitempty"`
 		CategoryIDs      []string     `json:"category_ids,omitempty"`
 		FeePriority      *FeePriority `json:"fee_priority,omitempty"`
-	}{params.AssetID, params.Network, params.Asset, params.Amount, params.RecipientAddress, params.Notes, params.SkipBalanceCheck, params.CategoryIDs, params.FeePriority}
+		Memo             string       `json:"memo,omitempty"`
+		MemoType         MemoType     `json:"memo_type,omitempty"`
+	}{params.AssetID, params.Network, params.Asset, params.Amount, params.RecipientAddress, params.Notes, params.SkipBalanceCheck, params.CategoryIDs, params.FeePriority, params.Memo, params.MemoType}
 	var result RequestWithdrawalResponse
 	err := c.do(ctx, http.MethodPost, "/wallets/"+url.PathEscape(walletID)+"/request-withdrawal", body, requestHeaders(options), &result)
 	return result, err
@@ -227,6 +246,15 @@ func validateWithdrawal(walletID string, params RequestWithdrawalParams) error {
 	}
 	if params.FeePriority != nil && *params.FeePriority != FeePriorityLow && *params.FeePriority != FeePriorityStandard && *params.FeePriority != FeePriorityFast {
 		return fmt.Errorf("invalid fee priority %q: must be low, standard, or fast", *params.FeePriority)
+	}
+	if utf8.RuneCountInString(params.Memo) > 64 {
+		return errors.New("memo exceeds maximum length of 64 characters")
+	}
+	if params.MemoType != "" && params.MemoType != MemoTypeText && params.MemoType != MemoTypeID && params.MemoType != MemoTypeHash && params.MemoType != MemoTypeReturn {
+		return fmt.Errorf("invalid memo type %q: must be text, id, hash, or return", params.MemoType)
+	}
+	if params.MemoType != "" && params.Memo == "" {
+		return errors.New("memo type requires a memo")
 	}
 	return nil
 }

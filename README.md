@@ -1,7 +1,7 @@
 # Fystack Platform SDK for Go
 
 The Go SDK for Fystack wallet, payment, automation, and chain APIs. Wallet
-addresses and withdrawals support EVM, Solana, TRON, and Bitcoin.
+addresses and withdrawals support EVM, Solana, TRON, Bitcoin, and Stellar.
 
 ## Requirements
 
@@ -55,7 +55,7 @@ asynchronous wallet to reach a terminal state; use `CreateWalletAsync` to
 return its initial state immediately.
 
 Set `CreateWalletParams.NetworkIDs` to provision only selected networks. This
-applies equally to EVM, Solana, TRON, and Bitcoin network UUIDs.
+applies equally to EVM, Solana, TRON, Bitcoin, and Stellar network UUIDs.
 
 ## Authentication
 
@@ -157,6 +157,50 @@ withdrawal, err := client.RequestWithdrawalWithOptions(
 ```
 
 Use `TRX` with `TRON_MAINNET` or the corresponding asset UUID for TRON.
+
+### Stellar
+
+Use `XLM` with `STELLAR_MAINNET` or `STELLAR_TESTNET`. Exchanges and other
+custodians often require a memo to credit the deposit:
+
+```go
+stellarAddress, err := client.GetDepositAddress(ctx, walletID, fystack.AddressTypeStellar)
+
+withdrawal, err := client.RequestWithdrawal(ctx, walletID, fystack.RequestWithdrawalParams{
+	Asset:            "XLM",
+	Network:          "STELLAR_MAINNET",
+	Amount:           "25",
+	RecipientAddress: "GRecipientAddress",
+	Memo:             "123456789",
+	MemoType:         fystack.MemoTypeID,
+})
+```
+
+| `MemoType` | `Memo` format |
+| --- | --- |
+| `MemoTypeText` (default) | Printable ASCII without ``< > " ' & ` ``, up to 28 bytes |
+| `MemoTypeID` | Unsigned 64-bit integer, as a string |
+| `MemoTypeHash`, `MemoTypeReturn` | 32 bytes, hex encoded |
+
+Match the type the recipient asks for. A numeric memo sent without
+`MemoTypeID` goes on-chain as text, and an exchange that expects an ID may not
+credit it.
+
+Apex rejects a memo on networks that do not support one. It also rejects a
+withdrawal of an issued asset such as USDC when the recipient has no trustline
+for it, and an XLM withdrawal too small to activate a new recipient account.
+
+A Fystack wallet also needs a trustline before it can receive an issued asset.
+Requesting a deposit address does not create it. Fund the wallet with XLM, then
+add the asset:
+
+```go
+_, err := client.AddAssetToWallet(ctx, walletID, usdcAssetID)
+```
+
+Apex creates the trustline in the background. `AssetOptInStatus` from
+`GetWalletAssets` is `active` once it exists. If it is `failed`, for example
+because the wallet had too little XLM, call `AddAssetToWallet` again to retry.
 
 ## Sweep automation
 

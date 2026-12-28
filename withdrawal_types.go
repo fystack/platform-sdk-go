@@ -1,6 +1,8 @@
 package fystack
 
 // RequestWithdrawalParams configures a withdrawal. Set AssetID or both Asset and Network.
+// Only networks with memos, such as Stellar, accept Memo. Apex treats a Memo
+// without a MemoType as text.
 type RequestWithdrawalParams struct {
 	AssetID          string
 	Network          string
@@ -11,6 +13,8 @@ type RequestWithdrawalParams struct {
 	SkipBalanceCheck *bool
 	CategoryIDs      []string
 	FeePriority      *FeePriority
+	Memo             string
+	MemoType         MemoType
 }
 
 // WithdrawalApproval describes an approval attached to a withdrawal.
@@ -57,6 +61,8 @@ type Withdrawal struct {
 	AssetHoldID         string                 `json:"asset_hold_id"`
 	ErrorReason         string                 `json:"error_reason,omitempty"`
 	Categories          []TransactionCategory  `json:"categories,omitempty"`
+	Memo                string                 `json:"memo,omitempty"`
+	MemoType            MemoType               `json:"memo_type,omitempty"`
 }
 
 // RequestWithdrawalResponse contains the submitted withdrawal and approval mode.

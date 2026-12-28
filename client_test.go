@@ -204,6 +204,118 @@ func TestTronAndBitcoinDepositAddresses(t *testing.T) {
 	}
 }
 
+func TestStellarDepositAddress(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if got := request.URL.Query().Get("address_type"); got != "stellar" {
+			t.Errorf("Stellar address type = %q", got)
+		}
+		_, _ = io.WriteString(response, `{"success":true,"data":{"address":"GDepositAddress"}}`)
+	}))
+	defer server.Close()
+	client := newTestClient(t, server, Credentials{})
+	result, err := client.GetDepositAddress(context.Background(), testWalletID, AddressTypeStellar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Address != "GDepositAddress" {
+		t.Fatalf("address = %q", result.Address)
+	}
+}
+
+func TestAddAssetToWallet(t *testing.T) {
+	t.Parallel()
+	assetID := "33333333-3333-4333-8333-333333333333"
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPut || request.URL.Path != "/api/v1/wallets/"+testWalletID+"/asset/"+assetID {
+			t.Errorf("request = %s %s", request.Method, request.URL.Path)
+		}
+		body, _ := io.ReadAll(request.Body)
+		if len(body) != 0 {
+			t.Errorf("unexpected body: %s", body)
+		}
+		canonical := CanonicalString(http.MethodPut, request.URL.Path, request.Header.Get("ACCESS-TIMESTAMP"), nil)
+		if request.Header.Get("ACCESS-SIGN") != hmacAccessSignature("secret", canonical) {
+			t.Error("signature does not cover the request")
+		}
+		_, _ = io.WriteString(response, `{"success":true,"data":{"asset_id":"`+assetID+`","asset_opt_in_status":"none","asset":null}}`)
+	}))
+	defer server.Close()
+	client := newTestClient(t, server, Credentials{APIKey: "key", APISecret: "secret"})
+	result, err := client.AddAssetToWallet(context.Background(), testWalletID, assetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AssetID != assetID || result.AssetOptInStatus != AssetOptInStatusNone {
+		t.Fatalf("result = %#v", result)
+	}
+	if _, err := client.AddAssetToWallet(context.Background(), testWalletID, "bad"); err == nil || !strings.Contains(err.Error(), "asset ID") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestStellarWithdrawalMemo(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		memo         string
+		memoType     MemoType
+		wantMemo     any
+		wantMemoType any
+	}{
+		{"id memo", "123456789", MemoTypeID, "123456789", "id"},
+		{"default type", "invoice 42", "", "invoice 42", nil},
+		{"no memo", "", "", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if body["memo"] != tc.wantMemo || body["memo_type"] != tc.wantMemoType {
+					t.Errorf("unexpected body: %#v", body)
+				}
+				_, _ = io.WriteString(response, `{"success":true,"data":{"withdrawal":{"id":"`+testWithdrawalID+`","memo":"123456789","memo_type":"id"}}}`)
+			}))
+			defer server.Close()
+			client := newTestClient(t, server, Credentials{})
+			result, err := client.RequestWithdrawal(context.Background(), testWalletID, RequestWithdrawalParams{
+				Asset: "XLM", Network: "STELLAR_MAINNET", Amount: "25", RecipientAddress: "GRecipientAddress", Memo: tc.memo, MemoType: tc.memoType,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Withdrawal.Memo != "123456789" || result.Withdrawal.MemoType != MemoTypeID {
+				t.Fatalf("withdrawal = %#v", result.Withdrawal)
+			}
+		})
+	}
+}
+
+func TestInvalidMemoIsRejected(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		memo     string
+		memoType MemoType
+		want     string
+	}{
+		{"type without memo", "", MemoTypeText, "requires a memo"},
+		{"unknown type", "1", "number", "invalid memo type"},
+		{"too long", strings.Repeat("1", 65), "", "maximum length of 64"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateWithdrawal(testWalletID, RequestWithdrawalParams{
+				Asset: "XLM", Network: "STELLAR_MAINNET", Amount: "25", RecipientAddress: "GRecipientAddress", Memo: tc.memo, MemoType: tc.memoType,
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
 func TestValidationDoesNotSendRequest(t *testing.T) {
 	t.Parallel()
 	client, err := NewClient(ClientOptions{BaseURL: "https://example.com"})
