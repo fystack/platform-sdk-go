@@ -47,6 +47,7 @@ const (
 	AddressTypeBitcoin AddressType = "btc"
 	AddressTypeSolana  AddressType = "sol"
 	AddressTypeTron    AddressType = "tron"
+	AddressTypeStellar AddressType = "stellar"
 )
 
 // AddressStandard identifies a chain-specific address encoding.
@@ -76,6 +77,27 @@ const (
 	FeePriorityLow      FeePriority = "low"
 	FeePriorityStandard FeePriority = "standard"
 	FeePriorityFast     FeePriority = "fast"
+)
+
+// MemoType identifies how a withdrawal memo is encoded on-chain.
+type MemoType string
+
+const (
+	MemoTypeText   MemoType = "text"
+	MemoTypeID     MemoType = "id"
+	MemoTypeHash   MemoType = "hash"
+	MemoTypeReturn MemoType = "return"
+)
+
+// AssetOptInStatus is the on-chain opt-in state of a wallet asset, such as a
+// Stellar trustline.
+type AssetOptInStatus string
+
+const (
+	AssetOptInStatusNone    AssetOptInStatus = "none"
+	AssetOptInStatusPending AssetOptInStatus = "pending"
+	AssetOptInStatusActive  AssetOptInStatus = "active"
+	AssetOptInStatusFailed  AssetOptInStatus = "failed"
 )
 
 // DestinationType identifies a sweep destination.

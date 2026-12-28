@@ -73,14 +73,16 @@ type WalletAssetDetail struct {
 
 // WalletAsset describes a wallet balance asset.
 type WalletAsset struct {
-	ID             string            `json:"id"`
-	CreatedAt      string            `json:"created_at"`
-	UpdatedAt      string            `json:"updated_at"`
-	WalletID       string            `json:"wallet_id"`
-	AssetID        string            `json:"asset_id"`
-	DepositAddress string            `json:"deposit_address"`
-	Hidden         bool              `json:"hidden"`
-	Asset          WalletAssetDetail `json:"asset"`
+	ID               string            `json:"id"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
+	WalletID         string            `json:"wallet_id"`
+	AssetID          string            `json:"asset_id"`
+	DepositAddress   string            `json:"deposit_address"`
+	Hidden           bool              `json:"hidden"`
+	AssetOptInStatus AssetOptInStatus  `json:"asset_opt_in_status,omitempty"`
+	AssetOptInTxHash string            `json:"asset_opt_in_tx_hash,omitempty"`
+	Asset            WalletAssetDetail `json:"asset"`
 }
 
 // DepositAddressResponse contains a wallet deposit address and QR code.
